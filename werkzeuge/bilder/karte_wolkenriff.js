@@ -1,0 +1,1 @@
+document.getElementById('hud').style.display = 'none'; document.getElementById('visier').style.display = 'none'; const sp = pruef.sp; await pruef.bis(590); const f = sp.schiff; sp.kamera.fahrt((t, q) => ({ von: [f.x - 9, f.y + 1.5, f.s - 16], auf: [f.x + 1.5, f.y - 8, f.s + 26], bw: 62 }), 60, { ein: 0, aus: 0 }); await pruef.schritt(0.3); return Math.round(sp.basis)

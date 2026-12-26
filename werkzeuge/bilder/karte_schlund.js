@@ -1,0 +1,3 @@
+await pruef.vor(30); const sp = pruef.sp, K = sp.mission.lage.kampf; sp.ablaeufe.leere(); sp.geschosse.leere(); sp.gegner.leere(); K.licht = K.lichtSoll = 1; sp.autopilot = null; for (const id of ['hud', 'visier']) document.getElementById(id).style.display = 'none';
+for (const q of K.beide) { q.unantastbar = true; q.betaeubt = 0; q.wiegen = 0.2; } K.m.setzeOrt(-25, 9, 84); K.i.setzeOrt(26, 10, 88); K.m.heim = [-25, 9, 84]; K.i.heim = [26, 10, 88]; K.m.maul = 0.75; K.i.maul = 0.7; K.m.zorn = K.i.zorn = 1; K.m.ladung = 0.7; K.i.ladung = 0.6;
+sp.schiff.x = 1; sp.schiff.y = -9; sp.eingabe.zustand.lenk = { x: 0.25, y: 0.3 }; await pruef.schritt(0.9); return JSON.stringify(pruef.lage())

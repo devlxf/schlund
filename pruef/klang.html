@@ -1,0 +1,11 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Prüfseite Klang</title><link rel="stylesheet" href="seite.css">
+<style>
+html,body{overflow:auto;height:auto;background:#0a0f12}body{padding:14px 18px;box-sizing:border-box;color:#d5ebe6;font-family:sans-serif}h1{font-size:18px;margin:0 0 10px}h2{font-size:13px;margin:16px 0 6px;color:#7fb}
+button{background:#16262b;color:#cfe;border:1px solid #2c4a50;border-radius:6px;padding:5px 9px;margin:2px;font:13px sans-serif;cursor:pointer}button:hover{background:#21414a}button.an{background:#1f7a6a}
+.reihe{display:flex;flex-wrap:wrap;gap:14px;align-items:center}label{display:inline-flex;gap:6px;align-items:center;font-size:13px}input[type=range]{width:120px}
+#pegel{width:260px;height:10px;background:#12211f;border-radius:5px;overflow:hidden}#pegel i{display:block;height:100%;width:0;background:#3fd0a0}#stand{font:12px monospace;color:#9cb}
+</style>
+<h1>SCHLUND: Klang</h1>
+<div class="reihe"><button id="start">Ton starten</button><button id="pause">Pause</button><div id="pegel"><i></i></div><span id="stand"></span></div>
+<div class="reihe" id="regler"></div><h2>Musik</h2><div class="reihe" id="musik"></div><h2>Schleifen</h2><div class="reihe" id="schleifen"></div><h2>Geräusche</h2><div id="geraeusche"></div>
+<script type="module" src="/bau/pruef/klang.js"></script></html>

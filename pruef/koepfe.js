@@ -1,0 +1,55 @@
+// Prüfseite: beide Köpfe in einer Probearena mit Gegenlicht.  pruef/koepfe.html?guete=hoch&probe=1&art=mahlstein,irrlicht
+//   pruef.m / pruef.i     Mahlstein / Irrlicht: alle Regler direkt setzbar, z. B. pruef.m.maul = 1
+//   pruef.beide({ maul: 1, zorn: 0.5 })   pruef.vorstoss('m', 60)   pruef.zonen(true)   pruef.halt(true) Zeit anhalten   pruef.schritt(dt)
+//   pruef.verschlucken('m', 0..1)   Anflug ins Maul wie im Spiel
+//   ?arena=1  benutzt die echte Arena als Hintergrund (sonst einfache Röhre mit derselben Lichtstimmung)
+//   await pruef.guete('niedrig')   Güte wechseln wie im Menü
+//   pruef.kamera('spiel' | 'm-vorn' | 'm-seite' | 'i-vorn' | ...)  oder  pruef.blickpunkt([x,y,z], [zx,zy,zz], winkel)
+import * as THREE from 'three';
+import { Bild, GUETE, STIMMUNG } from '../src/grafik/bild.js';
+import { Kopf } from '../src/koepfe/kopf.js';
+import { gemeinsamAn } from '../src/grafik/gemeinsam.js';
+import { DREISEITIG } from '../src/grafik/glsl.js';
+import { texturVorrat } from '../src/grafik/texturen.js';
+import { vernetze, verdeckung } from '../src/form/netz.js';
+import { wolke } from '../src/kern/rauschen.js';
+import { Umgebung } from '../src/welt/umgebung.js';
+import { Ausstattung as Arena } from '../src/arena/ausstattung.js';
+
+const q = new URLSearchParams(location.search), bild = new Bild(document.getElementById('bild'), GUETE[q.get('guete') || 'hoch']), arten = (q.get('art') || 'mahlstein,irrlicht').split(',');
+const echt = q.has('arena'), S0 = 420; let u = null;
+Object.assign(bild.stimmung, STIMMUNG, { nebelFarbe: [0.022, 0.028, 0.056], nebelDichte: 0.0025, bodenNebel: [-55, 10, 0.045], himmelLicht: [0.22, 0.27, 0.42], bodenLicht: [0.26, 0.19, 0.17], umgebung: 0.62, sonneRichtung: [0, 0.051, -1], sonneFarbe: [1, 0.82, 0.58], sonne: 9, sonnenNebel: [0.33, 0.225, 0.105], scheinwerfer: 2600, belichtung: 1, leuchten: 0.6, strahlen: 0.5, tiefen: [0.004, 0.004, 0.010], mitten: [1, 1, 1.02], lichter: [1.02, 1, 0.98], saettigung: 1.1, kontrast: 1.08, vignette: 0.34, korn: 0.03 });
+const RAUM = new THREE.Matrix4(), welt = (v) => v.applyMatrix4(RAUM);   // Bühne: Schiff im Ursprung, Blick entlang -z
+if (echt) { u = new Umgebung({ bild, name: 'arena', Ausstattung: Arena }); await u.vorbereiten(S0); u.strecke.matrix(0, 0, S0, RAUM); }
+// Probearena: weite Röhre, hinten das Licht
+if (!echt) {
+  const v = texturVorrat(bild.renderer), form = (x, y, z) => 118 - Math.hypot(x, y * 1.15) + 22 * wolke(x * 0.016, y * 0.016, z * 0.016, 4), mat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  mat.onBeforeCompile = (sh) => { gemeinsamAn(sh); sh.uniforms.tFels = { value: v.fels }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao; varying float vAo; varying vec3 vOrt, vNorm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOrt = position; vNorm = normal; vAo = ao;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vAo; varying vec3 vOrt, vNorm; uniform sampler2D tFels;\n${DREISEITIG}`).replace('#include <normal_fragment_maps>', 'vec3 nW = normalize(vNorm), w3 = dreiGewicht(nW, 5.); float h1; vec3 n1 = dreiNormale(tFels, vOrt * .02, nW, w3, 1.4, h1); normal = normalize((viewMatrix * vec4(n1, 0.)).xyz); diffuseColor.rgb = mix(vec3(.06, .07, .09), vec3(.30, .28, .27), h1) * vAo;'); };
+  const n = vernetze(form, { von: [-160, -140, -420], zellen: [80, 70, 120], weite: 4, dehnung: 1.8 }), g = new THREE.BufferGeometry(), ao = new Float32Array(n.anzahl); for (let i = 0; i < n.anzahl; i++) ao[i] = verdeckung(form, ...n.punkte.subarray(i * 3, i * 3 + 3), ...n.normalen.subarray(i * 3, i * 3 + 3), [3, 8, 16, 30]);
+  g.setAttribute('position', new THREE.BufferAttribute(n.punkte, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n.normalen, 3)); g.setAttribute('ao', new THREE.BufferAttribute(ao, 1)); g.setIndex(new THREE.BufferAttribute(n.dreiecke, 1)); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; bild.szene.add(m);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u; void main() { u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; void main() { float d = length(u); gl_FragColor = vec4(vec3(1., .86, .62) * (exp(-d * d * 60.) * 7. + exp(-d * d * 9.) * .8 + .10 * smoothstep(1., 0., d)), 1.); }' })); s.position.set(0, 12, -340); bild.szene.add(s); bild.strahlenOrt = new THREE.Vector3(0, 12, -340);
+}
+const schiff = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0x9fc6cf, roughness: 0.35, metalness: 0.4 }), r = new THREE.Mesh(new THREE.ConeGeometry(1.5, 9, 6).rotateX(-Math.PI / 2), m), f = new THREE.Mesh(new THREE.BoxGeometry(8, 0.3, 2.4), m), d = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 5, 7) })); f.position.z = 2.2; d.position.z = 4.4; schiff.add(r, f, d); schiff.position.set(0, -4, 0); bild.szene.add(schiff); }
+const t0 = performance.now(); await Kopf.lade(bild, { probe: q.has('probe'), arten }); const t1 = performance.now(), k = {};
+for (const a of arten) { const h = k[a[0]] = new Kopf(a, bild), s = a === 'mahlstein' ? -1 : 1; h.sichtbar = true; h.seite = s; h.grundort = new THREE.Vector3(34 * s, s < 0 ? 0 : 2, -100); h.vor = 0; }
+console.log(`# Laden ${Math.round(t1 - t0)} ms, Aufbau ${Math.round(performance.now() - t1)} ms`);
+const eigen = {}; let halt = false, kam = 'spiel', frei = null, drahtnetz = null, zeit = 0; const M = new THREE.Vector3(), Z = new THREE.Vector3();
+const ANSICHT = { spiel: [[0, 2, 14], [0, 0, -60], 64], breit: [[0, 10, 60], [0, -4, -90], 64], fern: [[0, 6, 14], [0, 6, -160], 80], 'm-hals': [[70, 20, -150], [-50, -10, -190], 74], 'i-hals': [[-70, 20, -150], [50, -10, -190], 74] }; for (const [a, s] of [['m', -1], ['i', 1]]) Object.assign(ANSICHT, { [a + '-vorn']: [[s * 34, 0, -32], [s * 34, -1, -90], 50], [a + '-seite']: [[s * 34 + 62, 4, -82], [s * 34, 0, -92], 45], [a + '-aussen']: [[s * 34 + s * 58, 2, -70], [s * 34, 0, -94], 45], [a + '-drei']: [[s * 34 - s * 34, 8, -46], [s * 34, 1, -92], 50], [a + '-unten']: [[s * 34, -30, -50], [s * 34, 0, -90], 50], [a + '-oben']: [[s * 34 + 10, 42, -56], [s * 34, 2, -92], 50], [a + '-hinten']: [[s * 34 + s * 40, 26, -160], [s * 34, 0, -95], 55], [a + '-nah']: [[s * 34, -3, -56], [s * 34, 0, -90], 64], [a + '-auge']: [[s * 34 - s * 4 + 2, 6, -66], [s * 34 + (a === 'm' ? 9 : 0), 5, -88], 34] });
+window.pruef = { THREE, bild, k, m: k.m, i: k.i, schiff, async guete(n) { bild.setzeGuete(GUETE[n]); await Kopf.lade(bild, { probe: q.has('probe'), arten }); return Kopf.stufe; }, beide(o) { for (const h of Object.values(k)) Object.assign(h, o); }, vorstoss(a, w) { k[a].vor = w; }, /** Verschlucken wie im Spiel: u 0..1, die Kamera fliegt auf die Maulstelle zu */
+  verschlucken(a, u) { const h = k[a], w = u * u * (3 - 2 * u), T = new THREE.Matrix4().copy(RAUM).invert(), v = h.maulOrt(new THREE.Vector3()).applyMatrix4(T); h.geradeaus = true; h.vor = 0; h.grundort.set(0, 6, -(120 - 126 * (w * w * 0.55 + w * 0.45))); schiff.visible = false; frei = [[v.x * w, v.y * w + 2, 14], [v.x * w, v.y * w, -40], 64]; }, halt(v) { halt = v; }, schritt(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) lauf(dt, i === n - 1); }, kamera(n) { if (ANSICHT[n]) { kam = n; frei = null; } }, blickpunkt(o, z, w = 50) { frei = [o, z, w]; }, zonen(an) { drahtnetz?.forEach((d) => bild.szene.remove(d)); drahtnetz = an ? [] : null; },
+  gpu(n = 40) { return messe(n); }, setze(o) { Object.assign(eigen, o); Object.assign(bild.stimmung, o); }, get u() { return u; } };
+function lauf(dt, zeichnen = true) {
+  zeit += dt; const sx = 6 * Math.sin(zeit * 0.4) * (halt ? 0 : 1), sy = -4 + 2 * Math.sin(zeit * 0.63) * (halt ? 0 : 1); const [o, z, w] = frei || ANSICHT[kam]; welt(bild.kamera.position.set(...o)); bild.kamera.fov = w; bild.kamera.updateProjectionMatrix(); bild.kamera.up.set(0, 1, 0).transformDirection(RAUM); bild.kamera.lookAt(welt(M.set(...z)));
+  const l = bild.lichter.scheinwerfer; welt(l.position.set(sx, sy, -4)); welt(l.target.position.set(sx * 1.5, sy, -90)); welt(schiff.position.set(sx, sy, 0)); schiff.quaternion.setFromRotationMatrix(RAUM);
+  for (const h of Object.values(k)) { M.copy(h.grundort); M.z += h.vor; M.x *= 1 - h.vor / 160; h.hals.wurzel.set(M.x + h.seite * 34, M.y - 78, M.z - 200); welt(h.hals.wurzel); if (h.geradeaus) welt(Z.copy(M).setZ(M.z + 200)); else Z.copy(schiff.position); h.gruppe.position.copy(welt(M)); h.gruppe.lookAt(Z); h.blick.copy(schiff.position); h.aktualisiere(dt); }
+  if (drahtnetz) { const alle = Object.values(k).flatMap((h) => h.zonen); alle.forEach((a, i) => { let d = drahtnetz[i]; if (!d) { d = drahtnetz[i] = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: a.art === 'auge' ? 0x66ff66 : a.art === 'rachen' ? 0xff44ff : 0x4488ff, wireframe: true, depthTest: false, transparent: true, opacity: 0.5, fog: false })); d.renderOrder = 99; bild.szene.add(d); } d.position.copy(a.ort); d.scale.setScalar(a.radius); d.material.opacity = a.offen ? 0.7 : 0.15; }); }
+  if (u) { u.stimmungBei(S0, bild.stimmung); Object.assign(bild.stimmung, eigen); u.aktualisiere(dt, S0, schiff.position); } if (zeichnen) bild.zeichne(dt);
+}
+/** reine Grafikzeit der Köpfe: Unterschied mit und ohne */
+async function messe(n) {
+  const g = bild.renderer.getContext(), e = g.getExtension('EXT_disjoint_timer_query_webgl2'); halt = true; const eins = async () => { const l = []; for (let i = 0; i < n; i++) { const f = g.createQuery(); g.beginQuery(e.TIME_ELAPSED_EXT, f); const c0 = performance.now(); lauf(1 / 60); const c = performance.now() - c0; g.endQuery(e.TIME_ELAPSED_EXT); await new Promise(requestAnimationFrame); while (!g.getQueryParameter(f, g.QUERY_RESULT_AVAILABLE)) await new Promise((r) => setTimeout(r, 1)); l.push([g.getQueryParameter(f, g.QUERY_RESULT) / 1e6, c]); } const med = (j) => l.map((x) => x[j]).sort((a, b) => a - b)[n >> 1]; return { gpu: med(0), cpu: med(1), aufrufe: bild.renderer.info.render.calls, dreiecke: bild.renderer.info.render.triangles }; };
+  const mit = await eins(); for (const h of Object.values(k)) h.sichtbar = false; const ohne = await eins(); for (const h of Object.values(k)) h.sichtbar = true; halt = false; return { koepfe_gpu_ms: +(mit.gpu - ohne.gpu).toFixed(2), koepfe_cpu_ms: +(mit.cpu - ohne.cpu).toFixed(2), aufrufe: mit.aufrufe - ohne.aufrufe, dreiecke: mit.dreiecke - ohne.dreiecke, bild_gpu_ms: +mit.gpu.toFixed(2) };
+}
+addEventListener('resize', () => bild.groesseAnpassen());
+let alt = performance.now(); function schleife() { const j = performance.now(), dt = Math.min(0.05, (j - alt) / 1000); alt = j; if (!halt) lauf(dt); requestAnimationFrame(schleife); }
+const t2 = performance.now(); lauf(1 / 60); console.log(`# erstes Bild ${Math.round(performance.now() - t2)} ms`); schleife(); window.bereit = true;
